@@ -1,0 +1,20 @@
+[Unit]
+Description=ScreenHelper — сборщик экранного времени
+After=plasma-core.target graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/screenhelper-app
+ExecStart=/usr/bin/python3 -m screenhelper.daemon
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=5
+# Минимальное влияние на систему
+Nice=10
+CPUWeight=10
+IOWeight=10
+MemoryMax=96M
+
+[Install]
+WantedBy=graphical-session.target

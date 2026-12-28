@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "screenhelper",
+        "Name": "ScreenHelper",
+        "Description": "Отправляет события смены активного окна демону ScreenHelper",
+        "Icon": "applications-system",
+        "License": "MIT",
+        "Authors": [
+            {
+                "Name": "ScreenHelper"
+            }
+        ]
+    },
+    "X-Plasma-API": "javascript"
+}

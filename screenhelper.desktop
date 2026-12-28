@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ScreenHelper
+GenericName=Экранное время
+Comment=Локальная статистика экранного времени и приложений
+Exec=__LINK__/scripts/launch.sh
+Icon=screenhelper
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=screenhelper

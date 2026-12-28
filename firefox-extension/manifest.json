@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "name": "ScreenHelper",
+  "version": "0.1.0",
+  "description": "Локальный учёт времени по сайтам для ScreenHelper (без отправки данных наружу)",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "screenhelper@local",
+      "strict_min_version": "115.0"
+    }
+  },
+  "permissions": ["tabs", "nativeMessaging"],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  }
+}
