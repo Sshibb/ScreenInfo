@@ -9,7 +9,8 @@ UNIT="$HOME/.config/systemd/user/screenhelper-daemon.service"
 DESKTOP="$HOME/.local/share/applications/screenhelper.desktop"
 ICON="$HOME/.local/share/icons/hicolor/scalable/apps/screenhelper.svg"
 
-python3 "$ROOT/scripts/install_kwin_script.py"
+python3 "$ROOT/scripts/install_kwin_script.py" || \
+    echo "Предупреждение: KWin-скрипт не активирован сейчас (продолжаем установку в резервном режиме)."
 python3 "$ROOT/scripts/install_firefox_extension.py"
 
 # Ссылка без пробелов: systemd корректно делает chdir даже если проект в «Рабочий стол».
@@ -26,8 +27,8 @@ mkdir -p "$(dirname "$ICON")"
 cp "$ROOT/assets/screenhelper.svg" "$ICON"
 
 systemctl --user daemon-reload
-systemctl --user restart screenhelper-daemon.service
 systemctl --user enable screenhelper-daemon.service
+systemctl --user restart screenhelper-daemon.service
 echo
 echo "Готово: демон активен, приложение есть в меню KDE («ScreenHelper»)."
 echo "Для сайтов в Firefox: about:debugging#/runtime/this-firefox → Загрузить временное расширение"

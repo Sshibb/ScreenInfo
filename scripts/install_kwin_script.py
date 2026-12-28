@@ -35,6 +35,10 @@ def main() -> int:
         from dbus.mainloop.glib import DBusGMainLoop
         DBusGMainLoop(set_as_default=True)
         bus = dbus.SessionBus()
+        if not bus.name_has_owner("org.kde.KWin"):
+            print("KWin сейчас не запущен — скрипт подхватится при входе в KDE Plasma")
+            print("(вне KDE будет использоваться резервный режим сбора)")
+            return 0
         scripting = dbus.Interface(
             bus.get_object("org.kde.KWin", "/Scripting"), "org.kde.kwin.Scripting"
         )
@@ -46,11 +50,13 @@ def main() -> int:
         if script_id >= 0:
             scripting.start()
             print("скрипт запущен в текущем сеансе KWin")
+            return 0
+        print("KWin вернул ошибку при loadScript — скрипт активируется при следующем входе в сеанс", file=sys.stderr)
+        return 1
     except Exception as exc:
         print(f"не удалось загрузить в запущенный KWin: {exc}", file=sys.stderr)
-        print("скрипт активируется при следующем входе в сеанс", file=sys.stderr)
+        print("скрипт активируется при следующем входе в сеанс KDE Plasma", file=sys.stderr)
         return 1
-    return 0
 
 
 if __name__ == "__main__":
