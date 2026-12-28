@@ -26,6 +26,9 @@ fi
 mkdir -p "$(dirname "$ICON")"
 cp "$ROOT/assets/screenhelper.svg" "$ICON"
 
+# XDG Autostart: при входе в систему GUI запустится в трее (без всплывающего окна)
+python3 "$ROOT/scripts/install_autostart.py"
+
 systemctl --user daemon-reload
 systemctl --user enable screenhelper-daemon.service
 systemctl --user restart screenhelper-daemon.service

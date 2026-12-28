@@ -7,12 +7,14 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtGui import (
     QAction,
     QBrush,
@@ -55,6 +57,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__
+from .. import autostart as _autostart
 from ..config import (
     CATEGORIES, CONFIG_DIR, desktop_entry_info, display_app_name, load_config, save_config,
 )
@@ -518,6 +521,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.store = Store()
+        self._ipc_server = None
         self.day = datetime.now().date()
         self.week_offset = 0
         self.active_tab = TAB_TODAY
@@ -957,6 +961,13 @@ class MainWindow(QMainWindow):
         self.set_titles = QCheckBox("Сохранять заголовки окон в таймлайне")
         form.addRow(self.set_titles)
 
+        self.set_autostart = QCheckBox("Запускать при входе в систему (в трей)")
+        self.set_autostart.setToolTip(
+            "Создаёт запись в ~/.config/autostart/screenhelper.desktop: при входе в "
+            "систему приложение запустится в трее (без всплывающего окна)."
+        )
+        form.addRow(self.set_autostart)
+
         self.set_ignored = QLineEdit()
         self.set_ignored.setPlaceholderText("через запятую, например: keepassxc, 1password")
         form.addRow("Игнорируемые приложения", self.set_ignored)
@@ -1325,6 +1336,7 @@ class MainWindow(QMainWindow):
         self.set_idle.setValue(int(cfg["idle_timeout"]))
         self.set_goal.setValue(float(cfg["daily_goal_hours"]))
         self.set_titles.setChecked(bool(cfg["capture_titles"]))
+        self.set_autostart.setChecked(_autostart.is_enabled())
         self.set_ignored.setText(", ".join(cfg.get("ignored_apps") or []))
         self.set_categories.setPlainText(
             "\n".join(f"{k}={v}" for k, v in (cfg.get("category_overrides") or {}).items())
@@ -1348,6 +1360,7 @@ class MainWindow(QMainWindow):
             "ignored_apps": ignored,
             "category_overrides": overrides,
         })
+        _autostart.set_enabled(self.set_autostart.isChecked())
         desktop_entry_info.cache_clear()
         app_icon.cache_clear()
         self.save_hint.setText("✓ Сохранено — демон подхватит автоматически")
@@ -1357,6 +1370,21 @@ class MainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
         self.refresh()
+
+    def _handle_gui_message(self, socket: QLocalSocket):
+        """Обрабатывает сообщение от второго экземпляра (симуляция show)."""
+        try:
+            socket.waitForReadyRead(300)
+            data = socket.readAll()
+            if data.size() > 0:
+                msg = data.data().data().decode()
+                if msg == "show":
+                    self._show_window()
+        finally:
+            try:
+                socket.disconnectFromServer()
+            except Exception:
+                pass
 
     def _on_tray_activated(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
@@ -1626,7 +1654,10 @@ class MainWindow(QMainWindow):
 
 
 def main(argv=None) -> int:
-    app = QApplication(argv or sys.argv)
+    args = list(sys.argv if argv is None else argv)
+    start_in_tray = "--tray" in args
+    args = [a for a in args if a != "--tray"]
+    app = QApplication(args)
     app.setApplicationName("ScreenHelper")
     app.setDesktopFileName("screenhelper")
     app.setOrganizationName("ScreenHelper")
@@ -1638,7 +1669,33 @@ def main(argv=None) -> int:
     app.setQuitOnLastWindowClosed(window.tray is None)
     app.paletteChanged.connect(window.on_palette_changed)
     app.aboutToQuit.connect(window.store.close)
-    window.show()
+    if not (start_in_tray and window.tray is not None):
+        window.show()
+
+    # Защита от дублей через локальный IPC-сокет (один экземпляр GUI).
+    server_name = f"screenhelper-gui-{os.getuid()}"
+    socket = QLocalSocket()
+    socket.connectToServer(server_name)
+    if socket.waitForConnected(200):
+        # Другой экземпляр уже работает: сообщаем ему, если нужен показ окна.
+        if not start_in_tray:
+            try:
+                socket.write(b"show")
+                socket.waitForBytesWritten(300)
+            except Exception:
+                pass
+        socket.waitForDisconnected(300)
+        return 0
+    QLocalServer.removeServer(server_name)
+    server = QLocalServer()
+    if server.listen(server_name):
+        window._ipc_server = server
+
+        def _on_first(s=None):
+            if s is not None and isinstance(s, QLocalSocket):
+                window._handle_gui_message(s)
+
+        server.newConnection.connect(_on_first)
     return app.exec()
 
 

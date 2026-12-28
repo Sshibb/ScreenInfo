@@ -150,6 +150,7 @@ bash scripts/setup.sh
 3. Устанавливает, включает в автозагрузку и запускает systemd user-сервис `screenhelper-daemon.service`.
 4. Создаёт ярлык **ScreenHelper** в меню приложений и копирует иконку в `hicolor`.
 5. Регистрирует Native Messaging host в `~/.mozilla/native-messaging-hosts/screenhelper.json` для Firefox.
+6. Создаёт запись автозапуска `~/.config/autostart/screenhelper.desktop`. При входе в систему GUI запустится в трее — без всплывающего окна. Режим переключается галочкой **«Запускать при входе в систему (в трей)»** на вкладке **Настройки** (или команда `python3 scripts/install_autostart.py --disable`).
 
 > **Важно:** не удаляйте и не перемещайте папку проекта после установки — на неё указывают симлинк `~/.local/share/screenhelper-app` и KWin-скрипт. Если вы всё-таки переместили папку, просто один раз выполните `bash scripts/setup.sh` из нового расположения — пути обновятся.
 
@@ -189,6 +190,8 @@ bash scripts/setup.sh
   ```
 - **Системный трей:** иконка показывает подсказку с экранным временем за сегодня. Клик открывает/скрывает окно; в контекстном меню доступны «Открыть ScreenHelper», «Пауза сбора» и «Выход». Закрытие окна крестиком при работающем трее сворачивает его в трей, а сбор продолжается в демоне.
 
+При входе в графическую сессию (или после перезапуска KDE) приложение запускается автоматически в трее: запись автозапуска уже создана. Окно открывается по клику на иконку в трее или по ярлыку из меню приложений; повторный запуск (например, клик по ярлыку в меню) не создаёт вторую копию — он активирует уже запущенное окно.
+
 ### Командная строка (CLI)
 
 CLI читает ту же базу SQLite и поддерживает игнор-лист:
@@ -226,6 +229,7 @@ journalctl --user -u screenhelper-daemon -b --no-pager
 Тонкости поведения настроек:
 - **Игнор-лист** (`ignored_apps`) применяется при чтении БД: скрытые приложения сразу пропадают из всех вкладок, графиков и CLI, включая ранее собранную историю. При этом сами интервалы продолжают писаться в локальную БД — если убрать приложение из игнор-листа, его статистика снова появится. Например, чтобы не считать время на фоне рабочего стола, добавьте `__desktop__`.
 - **Ручные категории** применяются при разрешении метаданных окна — то есть к **новым** записям (уже записанные интервалы сохраняют свою категорию). При совпадении нескольких правил побеждает первое вхождение по подстроке (без учёта регистра) в полях `app_id`, имени приложения, `WM_CLASS` и `.desktop`-файла.
+- **Галочка «Запускать при входе в систему (в трей)»** на вкладке **Настройки** управляет записью автозапуска `~/.config/autostart/screenhelper.desktop`. В отличие от остальных настроек, она не хранится в `config.json`.
 
 ### Как считаются состояния
 
@@ -345,6 +349,7 @@ systemctl --user disable --now screenhelper-daemon.service
 
 rm -f ~/.config/systemd/user/screenhelper-daemon.service
 rm -f ~/.local/share/applications/screenhelper.desktop
+rm -f ~/.config/autostart/screenhelper.desktop
 rm -f ~/.local/share/icons/hicolor/scalable/apps/screenhelper.svg
 rm -f ~/.mozilla/native-messaging-hosts/screenhelper.json
 rm -f ~/.local/share/screenhelper-app
@@ -398,6 +403,7 @@ rm -rf ~/.local/share/screenhelper-venv
 │   ├── setup.sh                     полная установка пользователя (без root, кроме зависимостей)
 │   ├── install_kwin_script.py       установка и загрузка KWin-скрипта без перезапуска KWin
 │   ├── install_firefox_extension.py регистрация Native Messaging host
+│   ├── install_autostart.py    включение/отключение автозапуска (в трей)
 │   ├── native_host.py               мост Firefox Native Messaging ↔ D-Bus
 │   └── launch.sh                    запуск GUI из любого каталога (с поддержкой venv)
 ├── screenhelper/
@@ -407,6 +413,7 @@ rm -rf ~/.local/share/screenhelper-venv
 │   ├── sources.py                   KWinPushSource / KdeSource / X11Source / NullSource
 │   ├── idle.py                      Wayland ext_idle_notifier_v1 через ctypes + GLib
 │   ├── db.py                        схема SQLite, миграции, агрегации summarize
+│   ├── autostart.py                запись XDG Autostart (запуск GUI в трее при входе)
 │   ├── config.py                    настройки, категории, разрешение .desktop-метаданных
 │   ├── wellbeing.py                 индекс баланса и фокус-метрики
 │   ├── device.py                    снимок CPU/RAM/UPower/процессов (psutil + D-Bus)
