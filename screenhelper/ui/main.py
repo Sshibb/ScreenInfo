@@ -1265,8 +1265,6 @@ class MainWindow(QMainWindow):
                     item.setIcon(nav_icon(kind, self.theme["muted"], self.theme["accent"]))
             self.device_info.setStyleSheet(f"color: {self.theme['text']}; font-size: 13px;")
             self._apply_style()
-            if self.tray:
-                self.tray.setIcon(make_tray_icon(self.store.paused(), dark))
             self.refresh()
         finally:
             self._theme_guard = False
