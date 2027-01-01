@@ -8,7 +8,7 @@ import sys
 from datetime import datetime, timedelta
 
 from .db import Store, summarize
-from .format import fmt_duration
+from .format import csv_safe_text, fmt_duration
 
 
 def main(argv=None) -> int:
@@ -32,8 +32,11 @@ def main(argv=None) -> int:
                 writer.writerow([
                     datetime.fromtimestamp(r["started_at"]).isoformat(timespec="seconds"),
                     datetime.fromtimestamp(r["ended_at"]).isoformat(timespec="seconds"),
-                    round(r["duration"], 2), r["app_id"], r["app_name"], r["category"],
-                    r["state"], r["window_title"], r["activity"], r["desktop"], r["domain"],
+                    round(r["duration"], 2), csv_safe_text(r["app_id"]),
+                    csv_safe_text(r["app_name"]), csv_safe_text(r["category"]),
+                    csv_safe_text(r["state"]), csv_safe_text(r["window_title"]),
+                    csv_safe_text(r["activity"]), csv_safe_text(r["desktop"]),
+                    csv_safe_text(r["domain"]),
                 ])
         print(f"выгружено {len(rows)} интервалов в {args.csv}")
         return 0
