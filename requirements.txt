@@ -1,0 +1,4 @@
+# Зависимости для GUI (PySide6, psutil и т.п.)
+# Демону требуются только системные python3-dbus и python3-gobject (GLib).
+PySide6>=6.4
+psutil>=5.9

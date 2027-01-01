@@ -154,6 +154,22 @@ bash scripts/setup.sh
 
 > **Важно:** не удаляйте и не перемещайте папку проекта после установки — на неё указывают симлинк `~/.local/share/screenhelper-app` и KWin-скрипт. Если вы всё-таки переместили папку, просто один раз выполните `bash scripts/setup.sh` из нового расположения — пути обновятся.
 
+### Установка зависимостей через pip (альтернатива пакетному менеджеру)
+
+Если в вашем дистрибутиве нет нужных пакетов или вы хотите изолировать зависимости, проект содержит `requirements.txt` и `pyproject.toml`:
+
+```bash
+python3 -m venv --system-site-packages ~/.local/share/screenhelper-venv
+~/.local/share/screenhelper-venv/bin/pip install -r requirements.txt
+```
+
+Затем укажите путь к этому интерпретатору переменной `SCREENHELPER_PYTHON` перед запуском `setup.sh`:
+```bash
+SCREENHELPER_PYTHON=~/.local/share/screenhelper-venv/bin/python3 bash scripts/setup.sh
+```
+
+`scripts/launch.sh` автоматически найдёт `~/.local/share/screenhelper-venv/bin/python3` и запустит через него GUI — как из меню приложений, так и из терминала.
+
 ### Шаг 3. (Необязательно) Включите учёт сайтов
 
 См. следующий раздел [Сайты в Firefox](#сайты-в-firefox). Без расширения учёт приложений, окон, простоя и блокировок уже полностью работает.
