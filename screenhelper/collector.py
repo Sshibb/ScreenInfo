@@ -19,7 +19,8 @@ import logging
 import time
 from dataclasses import replace
 
-from .config import load_config
+from . import config as config_module
+from .config import is_ignored, load_config
 from .db import Interval, Store, split_by_local_midnight
 from .sources import WindowSample, auto_source
 
@@ -35,6 +36,7 @@ SLEEP_GAP_SECONDS = 60.0         # разрыв между heartbeat, означ
 class Collector:
     def __init__(self, store: Store | None = None, source=None, config: dict | None = None):
         self.store = store or Store()
+        self._explicit_config = config is not None
         self.config = config or load_config()
         self.interval = float(self.config.get("interval", 2.0))
         self.source = source if source is not None else auto_source(self.on_sample)
@@ -45,7 +47,6 @@ class Collector:
         self._open_id: int | None = None
         self._last_closed: tuple | None = None   # (key, row_id, start, end, item)
         self._last_touch: float = 0.0
-        self._last_config_reload: float = 0.0
         self._last_heartbeat: float | None = None
         self._paused_cached: bool = False
         self._paused_at: float = 0.0
@@ -56,8 +57,31 @@ class Collector:
         self.loop = None
 
     def reload_config(self) -> None:
+        # Не перетираем явно переданный конфиг, пока файла настроек ещё нет.
+        if self._explicit_config and not config_module.CONFIG_FILE.exists():
+            return
         self.config = load_config()
+        self._explicit_config = False
         self.interval = float(self.config.get("interval", 2.0))
+        if self._current_item is not None and self._is_ignored(self._current_item):
+            # Приложение добавили в игнор-лист во время открытого интервала:
+            # удаляем живую строку, чтобы не оставлять частично записанные данные.
+            if self._open_id is not None:
+                try:
+                    self.store.delete_row(self._open_id)
+                except Exception as exc:
+                    log.warning("не удалось удалить игнорируемый интервал: %s", exc)
+            self._reset_current()
+
+    def _is_ignored(self, item: Interval) -> bool:
+        return is_ignored(item.app_id, item.app_name, self.config.get("ignored_apps") or [])
+
+    def _reset_current(self) -> None:
+        self._current_start = None
+        self._current_key = None
+        self._current_item = None
+        self._open_id = None
+        self._last_closed = None
 
     def _paused(self, now: float) -> bool:
         if now - self._paused_at >= 2.0:
@@ -213,6 +237,7 @@ class Collector:
 
     def flush(self, end: float | None = None) -> None:
         now = end if end is not None else time.time()
+        self.reload_config()
         self._close_current(now, clear_last=True)
 
     # ---------- события ----------
@@ -222,6 +247,9 @@ class Collector:
         if sample is None or self.stop_flag:
             return
         now = now if now is not None else time.time()
+        # Настройки читаются из кэша по mtime: проверяем перед любым событием,
+        # чтобы изменение игнор-листа применилось до следующей записи/закрытия.
+        self.reload_config()
 
         if self._paused(now):
             self.flush(now)
@@ -234,6 +262,14 @@ class Collector:
             and now - self._browser_ts < BROWSER_TTL_SECONDS
         ):
             item = replace(item, domain=self._browser_domain)
+
+        if self._is_ignored(item):
+            # Игнорируемые приложения не пишутся в БД и не склеиваются с соседними.
+            if self._current_item is not None or self._current_start is not None:
+                self._close_current(now, clear_last=True)
+            else:
+                self._last_closed = None
+            return
 
         key = self._key(item)
         if key == self._current_key and self._current_item is not None:
@@ -278,6 +314,7 @@ class Collector:
 
     def checkpoint(self, now: float | None = None) -> None:
         """Раз в ~15 с сохраняет открытый интервал в ту же строку (UPDATE)."""
+        self.reload_config()
         if self._current_item is None or self._current_start is None:
             return
         now = now if now is not None else time.time()
@@ -292,13 +329,11 @@ class Collector:
             return False
         try:
             now = time.time()
+            self.reload_config()
             if self._last_heartbeat is not None and now - self._last_heartbeat > SLEEP_GAP_SECONDS:
                 # Система спала или главный цикл блокировался: не приписываем сон окну.
                 self._close_current(self._last_heartbeat + 10.0, clear_last=True)
             self._last_heartbeat = now
-            if now - self._last_config_reload >= 20.0:
-                self.reload_config()
-                self._last_config_reload = now
             self.tick(now)
             self.checkpoint(now)
         except Exception as exc:

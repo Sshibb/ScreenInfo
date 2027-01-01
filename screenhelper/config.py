@@ -147,8 +147,9 @@ def categorize(app_id: str, name: str = "", extra: str = "") -> str:
     return "Прочее"
 
 
-def is_ignored(app_id: str, name: str = "") -> bool:
-    ignored = load_config().get("ignored_apps") or []
+def is_ignored(app_id: str, name: str = "", ignored: list | tuple | None = None) -> bool:
+    if ignored is None:
+        ignored = load_config().get("ignored_apps") or []
     haystack = (app_id + " " + name).lower()
     return any(item and str(item).lower() in haystack for item in ignored)
 

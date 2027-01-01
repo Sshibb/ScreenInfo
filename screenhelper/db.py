@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .config import DB_FILE, CATEGORIES, canonical_app_id, display_app_name, load_config
+from .config import DB_FILE, CATEGORIES, canonical_app_id, display_app_name, is_ignored, load_config
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -210,15 +210,10 @@ class Store:
             sql += " LIMIT ?"
             params.append(limit)
         rows = self.conn.execute(sql, params).fetchall()
-        ignored = [str(x).lower() for x in (load_config().get("ignored_apps") or []) if x]
+        ignored = [x for x in (load_config().get("ignored_apps") or []) if x]
         if not ignored:
             return list(rows)
-        result = []
-        for r in rows:
-            haystack = (r["app_id"] + " " + r["app_name"]).lower()
-            if not any(token in haystack for token in ignored):
-                result.append(r)
-        return result
+        return [r for r in rows if not is_ignored(r["app_id"], r["app_name"], ignored)]
 
     def last_rows(self, limit: int = 120):
         return self.conn.execute(
