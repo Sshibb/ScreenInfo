@@ -26,7 +26,6 @@ def test_db_is_private(store):
     assert stat.S_IMODE(store.path.stat().st_mode) & 0o077 == 0
 
 
-@pytest.mark.xfail(strict=True, reason="задача 003: формулы в CSV")
 def test_csv_has_no_formulas(store, tmp_path, monkeypatch):
     store.insert_interval(1000, 1060, Interval("a", "a", window_title="=1+1"))
     monkeypatch.setattr(cli, "Store", lambda: store)
