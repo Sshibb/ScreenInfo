@@ -1,5 +1,6 @@
 import stat
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -19,13 +20,19 @@ def test_idle_not_counted_for_apps(store):
     assert (s.screen, s.active, s.idle) == (120, 60, 60)
 
 
-# Известные проблемы. strict=True: после исправления метку xfail нужно убрать.
-@pytest.mark.xfail(strict=True, reason="задача 002: права на базу")
 def test_db_is_private(store):
     store.insert_interval(1000, 1060, Interval("kate", "Kate"))
-    assert stat.S_IMODE(store.path.stat().st_mode) & 0o077 == 0
+    assert stat.S_IMODE(store.path.parent.stat().st_mode) == 0o700
+    assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
+    assert store.conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+    for suffix in ("-wal", "-shm"):
+        sidecar = Path(str(store.path) + suffix)
+        assert sidecar.exists()
+        assert stat.S_IMODE(sidecar.stat().st_mode) == 0o600
+    assert Path(str(store.path) + "-wal").stat().st_size > 0
 
 
+# Известные проблемы. strict=True: после исправления метку xfail нужно убрать.
 @pytest.mark.xfail(strict=True, reason="задача 003: формулы в CSV")
 def test_csv_has_no_formulas(store, tmp_path, monkeypatch):
     store.insert_interval(1000, 1060, Interval("a", "a", window_title="=1+1"))

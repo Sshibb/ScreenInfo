@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import stat
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -10,6 +12,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .config import DB_FILE, CATEGORIES, canonical_app_id, display_app_name, load_config
+
+DIR_MODE = 0o700
+FILE_MODE = 0o600
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -81,6 +86,39 @@ def split_by_local_midnight(start: float, end: float) -> list[tuple[float, float
     return pieces
 
 
+def _secure_dir(path: Path) -> None:
+    """Создаёт каталог данных или исправляет права уже существующего."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        path.mkdir(parents=True, exist_ok=True, mode=DIR_MODE)
+    else:
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            raise OSError(f"каталог данных должен быть обычным каталогом: {path}")
+    os.chmod(path, DIR_MODE)
+
+
+def _secure_file(path: Path) -> None:
+    """Создаёт файл с правами 0600 или исправляет права существующего."""
+    flags = os.O_CREAT | os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags, FILE_MODE)
+    except PermissionError:
+        # Владелец может исправить права даже у файла без бита чтения.
+        st = os.lstat(path)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+            raise OSError(f"ожидался обычный файл: {path}") from None
+        os.chmod(path, FILE_MODE)
+        fd = os.open(path, flags, FILE_MODE)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError(f"ожидался обычный файл: {path}")
+        os.fchmod(fd, FILE_MODE)
+    finally:
+        os.close(fd)
+
+
 class Store:
     """Одно постоянное соединение; commit только при закрытии интервала."""
 
@@ -91,21 +129,34 @@ class Store:
     @property
     def conn(self) -> sqlite3.Connection:
         if self._conn is None:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+            if self.path.parent != Path("."):
+                _secure_dir(self.path.parent)
+            sidecars = [Path(str(self.path) + suffix) for suffix in ("-wal", "-shm")]
+            _secure_file(self.path)
+            for sidecar in sidecars:
+                _secure_file(sidecar)
             conn = sqlite3.connect(str(self.path), timeout=5.0, isolation_level=None)
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA temp_store=MEMORY")
-            conn.execute("PRAGMA cache_size=-4000")       # 4 МиБ
-            conn.execute("PRAGMA wal_autocheckpoint=1000")
-            conn.executescript(SCHEMA)
-            cols = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)")}
-            if "domain" not in cols:
-                conn.execute("ALTER TABLE sessions ADD COLUMN domain TEXT NOT NULL DEFAULT ''")
-            if "open" not in cols:
-                conn.execute("ALTER TABLE sessions ADD COLUMN open INTEGER NOT NULL DEFAULT 0")
-            self._conn = conn
+            try:
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA journal_mode=WAL")
+                # SQLite мог пересоздать sidecar-файлы при включении WAL.
+                _secure_file(self.path)
+                for sidecar in sidecars:
+                    _secure_file(sidecar)
+                conn.execute("PRAGMA synchronous=NORMAL")
+                conn.execute("PRAGMA temp_store=MEMORY")
+                conn.execute("PRAGMA cache_size=-4000")       # 4 МиБ
+                conn.execute("PRAGMA wal_autocheckpoint=1000")
+                conn.executescript(SCHEMA)
+                cols = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)")}
+                if "domain" not in cols:
+                    conn.execute("ALTER TABLE sessions ADD COLUMN domain TEXT NOT NULL DEFAULT ''")
+                if "open" not in cols:
+                    conn.execute("ALTER TABLE sessions ADD COLUMN open INTEGER NOT NULL DEFAULT 0")
+                self._conn = conn
+            except Exception:
+                conn.close()
+                raise
         return self._conn
 
     def close(self) -> None:
