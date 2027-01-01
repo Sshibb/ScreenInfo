@@ -2,8 +2,6 @@ import stat
 from datetime import datetime
 from pathlib import Path
 
-import pytest
-
 from screenhelper import cli, config
 from screenhelper.db import Interval, split_by_local_midnight, summarize
 
@@ -32,8 +30,6 @@ def test_db_is_private(store):
     assert Path(str(store.path) + "-wal").stat().st_size > 0
 
 
-# Известные проблемы. strict=True: после исправления метку xfail нужно убрать.
-@pytest.mark.xfail(strict=True, reason="задача 003: формулы в CSV")
 def test_csv_has_no_formulas(store, tmp_path, monkeypatch):
     store.insert_interval(1000, 1060, Interval("a", "a", window_title="=1+1"))
     monkeypatch.setattr(cli, "Store", lambda: store)
